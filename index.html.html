@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Speed Reader</title>
+  <style>
+
+    html {
+      background: radial-gradient(circle, #000000, #000000 50%, #060e25 50%, #000000);
+      background-size: 12px 12px;
+      box-sizing: border-box;
+    }
+
+    *, *:before, *:after {
+    box-sizing: inherit;
+    }
+
+      body {
+      background-color: #000000;
+      border: 2px, solid #000000;
+      font-family: Arial, Helvetica, sans-serif;
+      margin-left: auto;
+      font-size: 16px;
+      text-align: center;
+      margin-right: auto;
+      max-width: 1024px;
+      min-width: 256px;
+      padding-top: 8px;
+      padding-bottom: 24px;
+      padding-left: 24px;
+      padding-right: 24px;
+      background: radial-gradient(circle at center, #071c36 5%, #071320 55%, #000000 100%);
+      margin-right: auto;
+      }
+
+    .container {
+      max-width: 600px;
+      margin: 0 auto;
+    }
+
+    #display-box {
+      height: 150px;
+      font-size: 100px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+      color: #ffffff;
+      border: 2px solid #0c1d3a;
+      border-radius: 12px;
+      margin-bottom: 20px;
+      font-size: 3rem;
+      font-weight: bold;
+    }
+
+    .word-wrapper {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      width: 100%;
+      align-items: center;
+    }
+
+    .word-left {
+      text-align: right;
+    }
+
+    .word-pivot {
+      color: #e60000; /* Red focal letter */
+    }
+
+    .word-right {
+      text-align: left;
+    }
+
+    textarea {
+      width: 100%;
+      height: 100px;
+      padding: 12px;
+      font-size: 1rem;
+      background: #000;
+      color: #ffffff;
+      border: 2px solid #0c1d3a;
+      box-sizing: border-box;
+      margin-bottom: 15px;
+      resize: vertical;
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    button {
+      padding: 10px 20px;
+      font-size: 1rem;
+      font-weight: 600;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      background-color: #ff9500;
+      color: white;
+      transition: background 0.2s;
+    }
+
+    button:hover {
+      background-color: #b56a00;
+    }
+
+    button.secondary {
+      background-color: #ffcf9f;
+      color: #333333;
+    }
+
+    button.secondary:hover {
+      background-color: #ffd9b2;
+    }
+
+    label {
+      font-size: 0.9rem;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    
+    div p {
+      color: #e60000;
+    }
+
+  </style>
+</head>
+<body>
+
+  <!-- Where the words apear-->
+  <div class="container">
+  <div id="display-box">Re<p>a</p>dy</div>
+
+    <!-- Input area -->
+    <textarea id="text-input" placeholder="Paste or type your text here...">This is a speed word display. It pauses at a comma, or period. Yay!</textarea>
+
+    <!-- Buttons at the bottom -->
+    <div class="controls">
+      <button id="start-btn">Start</button>
+      <button id="pause-btn" class="secondary">Pause</button>
+      <button id="reset-btn" class="secondary">Reset</button>
+      
+      <label>
+        Speed (WPM):
+        <input type="number" id="wpm-input" value="450" min="50" max="1000" step="25" style="width: 65px; padding: 6px; color: #000000;">
+      </label>
+    </div>
+  </div>
+
+  <style>
+    #wpm-input:hover {
+      background-color: #b56a00;
+    }
+  </style>
+
+  <script>
+    const displayBox = document.getElementById('display-box');
+    const textInput = document.getElementById('text-input');
+    const wpmInput = document.getElementById('wpm-input');
+    const startBtn = document.getElementById('start-btn');
+    const pauseBtn = document.getElementById('pause-btn');
+    const resetBtn = document.getElementById('reset-btn');
+
+    let words = [];
+    let currentIndex = 0;
+    let timeoutId = null;
+    let isPlaying = false;
+    
+    function formatWordWithRedPivot(word) {
+      // Find the middle index based on letters/numbers (ignoring trailing punctuation)
+      const cleanWord = word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+      const pivotIndex = cleanWord.length > 0
+        ? word.indexOf(cleanWord) + Math.floor((cleanWord.length - 1) / 2)
+        : Math.floor((word.length - 1) / 2);
+
+      const leftPart = word.slice(0, pivotIndex);
+      const pivotChar = word.charAt(pivotIndex);
+      const rightPart = word.slice(pivotIndex + 1);
+
+      // Clear and safely build the 3-part word layout
+      displayBox.innerHTML = '';
+      const wrapper = document.createElement('div');
+      wrapper.className = 'word-wrapper';
+
+      const leftSpan = document.createElement('span');
+      leftSpan.className = 'word-left';
+      leftSpan.textContent = leftPart;
+
+      const pivotSpan = document.createElement('span');
+      pivotSpan.className = 'word-pivot';
+      pivotSpan.textContent = pivotChar;
+
+      const rightSpan = document.createElement('span');
+      rightSpan.className = 'word-right';
+      rightSpan.textContent = rightPart;
+
+      wrapper.append(leftSpan, pivotSpan, rightSpan);
+      displayBox.appendChild(wrapper);
+    }
+
+    function startReading() {
+      if (isPlaying) return;
+
+      if (currentIndex === 0) {
+        const rawText = textInput.value.trim();
+        if (!rawText) return;
+        words = rawText.split(/\s+/);
+      }
+
+      isPlaying = true;
+      showNextWord();
+    }
+
+    function showNextWord() {
+      if (!isPlaying) return;
+
+      if (currentIndex < words.length) {
+        const currentWord = words[currentIndex];
+        formatWordWithRedPivot(currentWord);
+        currentIndex++;
+
+        const wpm = parseInt(wpmInput.value, 10) || 250;
+        const baseDelay = 60000 / wpm;
+        let delay = baseDelay;
+
+        // Check for punctuation at the end of the word
+        if (/[.!?]["')\]]*$/.test(currentWord)) {
+          delay = baseDelay * 2.5; // Longer pause for end-of-sentence punctuation
+        } else if (/[,;:]["')\]]*$/.test(currentWord)) {
+          delay = baseDelay * 1.6; // Shorter pause for mid-sentence punctuation
+        }
+
+        timeoutId = setTimeout(showNextWord, delay);
+      } else {
+        pauseReading();
+        currentIndex = 0;
+      }
+    }
+
+    function pauseReading() {
+      isPlaying = false;
+      clearTimeout(timeoutId);
+      timeoutId = null;
+    }
+
+    function resetReading() {
+      pauseReading();
+      currentIndex = 0;
+      displayBox.textContent = 'Ready';
+    }
+
+    startBtn.addEventListener('click', startReading);
+    pauseBtn.addEventListener('click', pauseReading);
+    resetBtn.addEventListener('click', resetReading);
+  </script>
+
+</body>
+</html>
